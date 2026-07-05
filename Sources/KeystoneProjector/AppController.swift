@@ -202,6 +202,24 @@ final class AppController: ObservableObject {
         return window
     }
 
+    /// The source desktop's pixel aspect ratio (width / height).
+    var sourceAspect: Float {
+        guard let source = screens.first(where: { $0.id == sourceID }),
+              source.pixelHeight > 0 else {
+            return 16.0 / 9.0
+        }
+        return Float(source.pixelWidth) / Float(source.pixelHeight)
+    }
+
+    /// Grid cell frequency (cells across width, cells across height) chosen so
+    /// that every cell is square in the source desktop's real proportions.
+    /// `gridDensity` sets the number of cells across the width.
+    var gridFrequency: SIMD2<Float> {
+        let aspect = sourceAspect
+        guard aspect > 0, aspect.isFinite else { return SIMD2(gridDensity, gridDensity) }
+        return SIMD2(gridDensity, gridDensity / aspect)
+    }
+
     // MARK: - Aspect ratio
 
     /// Per-axis scale applied to the source sampling coordinates so that content

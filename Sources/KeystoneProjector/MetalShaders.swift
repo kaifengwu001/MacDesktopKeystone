@@ -15,11 +15,14 @@ struct VertexOut {
 struct Uniforms {
     // Maps projector uv -> source-image uv (inverse homography).
     float3x3 invH;
-    float showGrid;      // 0 or 1
-    float gridDensity;   // number of grid cells across the source
     // Per-axis scale applied around the source centre to preserve aspect ratio.
     // > 1 => black bars, < 1 => crop, (1,1) => stretch.
     float2 aspectScale;
+    // Grid cells across (width, height), tuned so cells are square.
+    float2 gridFrequency;
+    float showGrid;       // 0 or 1
+    float gridLineWidth;  // grid/border half-width in output pixels
+    float2 _pad;
 };
 
 // Full-screen triangle. No vertex buffer required.
@@ -39,9 +42,8 @@ vertex VertexOut keystone_vertex(uint vid [[vertex_id]]) {
 
 fragment float4 keystone_fragment(VertexOut in [[stage_in]],
                                   texture2d<float> src [[texture(0)]],
+                                  sampler smp [[sampler(0)]],
                                   constant Uniforms& u [[buffer(0)]]) {
-    constexpr sampler smp(address::clamp_to_edge, filter::linear);
-
     // Perspective-correct inverse mapping.
     float3 srcH = u.invH * float3(in.uv, 1.0);
     float2 suv = srcH.xy / srcH.z;
@@ -49,28 +51,37 @@ fragment float4 keystone_fragment(VertexOut in [[stage_in]],
     // Aspect-ratio adjustment: scale the sampling coordinate around the centre.
     suv = (suv - 0.5) * u.aspectScale + 0.5;
 
-    // Anything outside the source image is projected as black (letterbox).
-    if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) {
-        return float4(0.0, 0.0, 0.0, 1.0);
-    }
+    // Screen-space size of one uv step, used for all edge/line anti-aliasing.
+    float2 fwuv = max(fwidth(suv), float2(1e-6));
 
-    float4 color = src.sample(smp, suv);
+    // Signed distance (in output pixels) to the nearest source edge; negative
+    // outside the image. Gives a soft, anti-aliased letterbox boundary instead
+    // of a hard jagged cut.
+    float2 inside = min(suv, 1.0 - suv);
+    float2 insidePx = inside / fwuv;
+    float coverage = clamp(min(insidePx.x, insidePx.y) + 0.5, 0.0, 1.0);
+
+    float4 color = src.sample(smp, clamp(suv, 0.0, 1.0));
 
     if (u.showGrid > 0.5) {
-        // Grid lines follow the source, so they warp with the image and make
-        // aligning the projected picture to the physical screen easy.
-        float2 g = fract(suv * u.gridDensity);
-        float2 d = min(g, 1.0 - g);
-        float lineDist = min(d.x, d.y);
-        float t = smoothstep(0.0, 0.02, lineDist);
-        color = mix(float4(0.0, 1.0, 0.35, 1.0), color, t);
+        // Distance to the nearest grid line, normalised to output pixels via
+        // the derivative of the (per-axis) grid coordinate -> constant width,
+        // properly anti-aliased even under the perspective warp.
+        float2 coord = suv * u.gridFrequency;
+        float2 gd = abs(fract(coord - 0.5) - 0.5) / max(fwidth(coord), float2(1e-6));
+        float lineDist = min(gd.x, gd.y);
+        float grid = 1.0 - smoothstep(0.0, u.gridLineWidth, lineDist);
+        color = mix(color, float4(0.0, 1.0, 0.35, 1.0), grid);
 
         // Bright outer border marks the true edges of the desktop.
-        float border = min(min(suv.x, 1.0 - suv.x), min(suv.y, 1.0 - suv.y));
-        float bt = smoothstep(0.0, 0.006, border);
-        color = mix(float4(1.0, 0.25, 0.15, 1.0), color, bt);
+        float borderDist = min(insidePx.x, insidePx.y);
+        float border = 1.0 - smoothstep(0.0, u.gridLineWidth * 1.5, borderDist);
+        color = mix(color, float4(1.0, 0.25, 0.15, 1.0), border);
     }
 
+    // Fade to black across the ~1px content boundary (and everywhere outside).
+    color.rgb *= coverage;
+    color.a = 1.0;
     return color;
 }
 """
