@@ -17,7 +17,9 @@ struct Uniforms {
     float3x3 invH;
     float showGrid;      // 0 or 1
     float gridDensity;   // number of grid cells across the source
-    float2 pad;
+    // Per-axis scale applied around the source centre to preserve aspect ratio.
+    // > 1 => black bars, < 1 => crop, (1,1) => stretch.
+    float2 aspectScale;
 };
 
 // Full-screen triangle. No vertex buffer required.
@@ -43,6 +45,9 @@ fragment float4 keystone_fragment(VertexOut in [[stage_in]],
     // Perspective-correct inverse mapping.
     float3 srcH = u.invH * float3(in.uv, 1.0);
     float2 suv = srcH.xy / srcH.z;
+
+    // Aspect-ratio adjustment: scale the sampling coordinate around the centre.
+    suv = (suv - 0.5) * u.aspectScale + 0.5;
 
     // Anything outside the source image is projected as black (letterbox).
     if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) {

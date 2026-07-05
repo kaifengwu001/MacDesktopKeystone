@@ -75,6 +75,25 @@ struct ControlPanelView: View {
                     .font(.caption)
                     .foregroundColor(.orange)
             }
+
+            Picker("Aspect ratio", selection: $controller.aspectMode) {
+                ForEach(AspectMode.allCases) { mode in
+                    Text(mode.label).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            Text(aspectHint)
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+    }
+
+    private var aspectHint: String {
+        switch controller.aspectMode {
+        case .fit: return "Whole desktop shown; black bars fill any leftover space."
+        case .fill: return "Desktop fills the projector; overflowing edges are cropped."
+        case .stretch: return "Desktop is stretched to fill; proportions may distort."
         }
     }
 

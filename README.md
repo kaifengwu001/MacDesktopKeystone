@@ -39,12 +39,19 @@ swift run
    (System Settings › Privacy & Security › Screen Recording), then relaunch.
 3. Pick your **Desktop (source)** display and your **Projector (output)**
    display in the two menus. A black fullscreen window takes over the projector.
-4. Turn on **Show calibration grid** so you can see the edges clearly.
-5. Drag the four corner handles (TL / TR / BR / BL) in the control panel until
+4. Choose an **Aspect ratio** mode if the two displays are shaped differently:
+   - **Fit (black bars)** — show the whole desktop, padding leftover space.
+   - **Fill (crop)** — fill the projector, cropping the overflowing edges.
+   - **Stretch** — fill by stretching (may distort proportions).
+5. Turn on **Show calibration grid** so you can see the edges clearly.
+6. Drag the four corner handles (TL / TR / BR / BL) in the control panel until
    the projected picture is a perfect rectangle on the wall. Click a handle and
    use the **arrow keys** for pixel-fine adjustment.
-6. Turn the grid off. Your settings are saved automatically and restored next
+7. Turn the grid off. Your settings are saved automatically and restored next
    launch.
+
+The aspect correction is applied to the source *before* the keystone warp, so
+any black bars or cropping follow the warp along with the content.
 
 Press **⌘Q** to quit.
 

@@ -7,7 +7,7 @@ struct KeystoneUniforms {
     var invH: simd_float3x3
     var showGrid: Float
     var gridDensity: Float
-    var pad: SIMD2<Float>
+    var aspectScale: SIMD2<Float>
 }
 
 /// Draws the captured desktop into the projector window, applying the
@@ -89,7 +89,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                 invH: invH,
                 showGrid: controller.showGrid ? 1 : 0,
                 gridDensity: controller.gridDensity,
-                pad: .zero
+                aspectScale: controller.aspectScale
             )
             encoder.setRenderPipelineState(pipelineState)
             encoder.setFragmentTexture(texture, index: 0)

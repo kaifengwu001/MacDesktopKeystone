@@ -10,6 +10,23 @@ struct ScreenInfo: Identifiable, Hashable {
     let pixelHeight: Int
 }
 
+/// How to reconcile a source/output aspect-ratio mismatch.
+enum AspectMode: String, CaseIterable, Identifiable, Codable {
+    case fit      // Preserve aspect, letterbox/pillarbox with black bars.
+    case fill     // Preserve aspect, crop the overflowing edges.
+    case stretch  // Ignore aspect, stretch to fill (fastest, may distort).
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .fit: return "Fit (black bars)"
+        case .fill: return "Fill (crop)"
+        case .stretch: return "Stretch"
+        }
+    }
+}
+
 /// Central, observable state for the app. Owns the capture pipeline, the
 /// renderer, and the fullscreen projector window, and is the single source of
 /// truth the SwiftUI control panel binds to.
@@ -21,6 +38,7 @@ final class AppController: ObservableObject {
 
     @Published var showGrid: Bool = false { didSet { save() } }
     @Published var gridDensity: Float = 12 { didSet { save() } }
+    @Published var aspectMode: AspectMode = .fit { didSet { save() } }
 
     @Published private(set) var screens: [ScreenInfo] = []
     @Published var sourceID: CGDirectDisplayID = 0
@@ -184,6 +202,35 @@ final class AppController: ObservableObject {
         return window
     }
 
+    // MARK: - Aspect ratio
+
+    /// Per-axis scale applied to the source sampling coordinates so that content
+    /// keeps its proportions when the source and output displays differ in shape.
+    ///
+    /// The scale is applied around the centre of the source: values > 1 sample
+    /// beyond the image (black bars), values < 1 sample a sub-region (crop).
+    var aspectScale: SIMD2<Float> {
+        guard aspectMode != .stretch,
+              let source = screens.first(where: { $0.id == sourceID }),
+              let output = screens.first(where: { $0.id == outputID }),
+              source.pixelHeight > 0, output.pixelHeight > 0 else {
+            return SIMD2(1, 1)
+        }
+        let sourceAspect = Float(source.pixelWidth) / Float(source.pixelHeight)
+        let outputAspect = Float(output.pixelWidth) / Float(output.pixelHeight)
+        let r = sourceAspect / outputAspect
+        guard r.isFinite, r > 0 else { return SIMD2(1, 1) }
+
+        switch aspectMode {
+        case .fit:
+            return SIMD2(max(1, 1 / r), max(1, r))
+        case .fill:
+            return SIMD2(min(1, 1 / r), min(1, r))
+        case .stretch:
+            return SIMD2(1, 1)
+        }
+    }
+
     // MARK: - Corner editing
 
     func resetCorners() {
@@ -211,6 +258,7 @@ final class AppController: ObservableObject {
         var corners: [[Float]]
         var showGrid: Bool
         var gridDensity: Float
+        var aspectMode: AspectMode?
     }
 
     private static let defaultsKey = "com.keystoneprojector.preset"
@@ -219,7 +267,8 @@ final class AppController: ObservableObject {
         let preset = Preset(
             corners: corners.map { [$0.x, $0.y] },
             showGrid: showGrid,
-            gridDensity: gridDensity
+            gridDensity: gridDensity,
+            aspectMode: aspectMode
         )
         if let data = try? JSONEncoder().encode(preset) {
             UserDefaults.standard.set(data, forKey: Self.defaultsKey)
@@ -236,6 +285,7 @@ final class AppController: ObservableObject {
         }
         showGrid = preset.showGrid
         gridDensity = preset.gridDensity
+        aspectMode = preset.aspectMode ?? .fit
     }
 
     func openScreenRecordingSettings() {
